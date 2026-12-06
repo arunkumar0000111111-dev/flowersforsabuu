@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>For Sabuu — 3D Botanical Bloom</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: rgba(16, 16, 20, 0.82);
+      --border: rgba(255, 255, 255, 0.15);
+      --text: #f7f4f8;
+      --muted: rgba(247, 244, 248, 0.72);
+      --accent: #ff5d8f;
+      --accent-soft: rgba(255, 93, 143, 0.26);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Opening Screen */
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 45%, rgba(255, 93, 143, 0.14), rgba(0, 0, 0, 0.96) 72%);
+      transition: opacity 0.9s ease, visibility 0.9s ease;
+    }
+
+    #intro-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .intro-card {
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      padding: 34px 26px;
+      border-radius: 24px;
+      background: rgba(14, 14, 18, 0.88);
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(12px);
+    }
+
+    .intro-tag {
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #ff9ebb;
+      margin-bottom: 12px;
+    }
+
+    .intro-title {
+      font-size: clamp(28px, 6vw, 38px);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+
+    .intro-copy {
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--muted);
+      margin-bottom: 26px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: 1px solid rgba(255, 130, 170, 0.45);
+      background: linear-gradient(135deg, #ff4d83, #c92a5d);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 13px 28px;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(255, 77, 131, 0.35);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 36px rgba(255, 77, 131, 0.48);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    /* Top Bar */
+    #top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78), transparent);
+      pointer-events: none;
+    }
+
+    .stage-label {
+      pointer-events: auto;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.9);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 13px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      appearance: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(34, 34, 42, 0.9);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Dedication Message & Letter for Sabuu */
+    #dedication-card {
+      position: fixed;
+      left: 50%;
+      bottom: 124px;
+      transform: translate(-50%, 16px);
+      z-index: 12;
+      width: min(92vw, 520px);
+      max-height: 24vh;
+      overflow-y: auto;
+      padding: 12px 15px;
+      border-radius: 20px;
+      background: rgba(10, 10, 14, 0.86);
+      border: 1px solid rgba(255, 145, 180, 0.28);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.88);
+      text-align: center;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      user-select: text;
+      transition: opacity 1.0s ease, transform 1.0s ease, visibility 1.0s ease;
+    }
+
+    #dedication-card.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+      pointer-events: auto;
+    }
+
+    #dedication-card.expanded {
+      max-height: 36vh;
+      text-align: left;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 5px;
+    }
+
+    .dedication-heading {
+      font-size: clamp(16px, 3.8vw, 19px);
+      font-weight: 600;
+      color: #ff9ebb;
+    }
+
+    .letter-toggle-btn {
+      appearance: none;
+      background: rgba(255, 93, 143, 0.2);
+      border: 1px solid rgba(255, 145, 180, 0.44);
+      color: #ffd0df;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.2s ease;
+    }
+
+    .letter-toggle-btn:hover {
+      background: rgba(255, 93, 143, 0.32);
+    }
+
+    .dedication-body p {
+      font-size: clamp(11.8px, 2.9vw, 13.5px);
+      line-height: 1.38;
+      color: rgba(250, 246, 248, 0.92);
+      margin-bottom: 4px;
+    }
+
+    .dedication-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .letter-panel {
+      display: none;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .letter-panel.open {
+      display: block;
+    }
+
+    .letter-panel p {
+      font-size: clamp(12px, 3vw, 13.5px);
+      line-height: 1.5;
+      color: rgba(252, 244, 247, 0.94);
+      margin-bottom: 7px;
+    }
+
+    .letter-sign {
+      margin-top: 6px;
+      font-style: italic;
+      color: #ffb6cd;
+    }
+
+    /* Bottom Navigation & Replay */
+    #bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 13;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px 14px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.94), rgba(0, 0, 0, 0.65) 75%, transparent);
+    }
+
+    .flower-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      appearance: none;
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(255, 110, 155, 0.65);
+      color: #fff;
+    }
+
+    .replay-btn {
+      appearance: none;
+      flex: 0 0 auto;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.2s ease;
+    }
+
+    .replay-btn:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    @media (max-width: 600px) {
+      #dedication-card {
+        bottom: 120px;
+        padding: 11px 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- Opening Screen -->
+  <section id="intro-overlay" aria-label="Opening Screen">
+    <div class="intro-card">
+      <div class="intro-tag">For Sabuu 🌷❤️</div>
+      <h1 class="intro-title">A Botanical Bloom</h1>
+      <p class="intro-copy">
+        Every stem, petal, and blossom sculpted in 3D—blooming one by one into a bouquet made just for you.
+      </p>
+      <button id="start-btn" class="btn-primary">Begin the Bloom</button>
+    </div>
+  </section>
+
+  <!-- Top Controls -->
+  <header id="top-bar">
+    <div id="stage-label" class="stage-label">Hydrangea</div>
+    <div class="top-actions">
+      <button id="sound-btn" class="icon-btn" aria-pressed="false">Sound: Off</button>
+    </div>
+  </header>
+
+  <!-- Dedication Message & Letter for Sabuu -->
+  <aside id="dedication-card" aria-live="polite">
+    <div class="card-header">
+      <div class="dedication-heading">For you, Sabuu ❤️</div>
+      <button id="letter-toggle-btn" class="letter-toggle-btn" aria-expanded="false">Read Letter</button>
+    </div>
+    <div class="dedication-body">
+      <p>If I could send you a little piece of happiness, I'd make it bloom into a thousand flowers.</p>
+      <p>Every petal carries a little reminder that you are special.</p>
+      <p>And no matter how your day goes, I hope these flowers remind you that you deserve all the beautiful things in this world.</p>
+    </div>
+    <div id="letter-panel" class="letter-panel">
+      <p>Hey Sabuu,</p>
+      <p>I know today has felt a little heavy and your heart isn't quite at ease. You don't have to force a smile right now or rush yourself to feel okay—it's completely fine to just breathe and take things slow today.</p>
+      <p>Even on days when everything feels a bit cloudy, please don't forget how deeply cared for, gentle, and genuinely precious you are. If I could sit right beside you and hand you real flowers that never fade, I would in a heartbeat.</p>
+      <p>Take your time, be kind to yourself tonight, and remember you're never carrying your bad days all alone.</p>
+      <p class="letter-sign">Always rooting for your smile,<br />Yours</p>
+    </div>
+  </aside>
+
+  <!-- Bottom Flower Selector & Replay -->
+  <nav id="bottom-bar" aria-label="Flower Stages">
+    <div id="flower-tabs" class="flower-tabs">
+      <button class="tab-btn active" data-stage="0">Hydrangea</button>
+      <button class="tab-btn" data-stage="1">Lavender</button>
+      <button class="tab-btn" data-stage="2">Sunflower</button>
+      <button class="tab-btn" data-stage="3">Spider Lily</button>
+      <button class="tab-btn" data-stage="4">Rose</button>
+      <button class="tab-btn" data-stage="5">Red Lily</button>
+      <button class="tab-btn" data-stage="6">Mixed Bouquet</button>
+    </div>
+    <button id="replay-btn" class="replay-btn">Replay</button>
+  </nav>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const STAGES = [
+      { name: 'Hydrangea', duration: 2.4 },
+      { name: 'Lavender', duration: 2.3 },
+      { name: 'Sunflower', duration: 2.5 },
+      { name: 'Spider Lily', duration: 2.5 },
+      { name: 'Rose', duration: 2.5 },
+      { name: 'Red Lily', duration: 2.5 },
+      { name: 'Mixed Bouquet', duration: 999 }
+    ];
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function easeOutQuint(x) {
+      return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 5);
+    }
+
+    function createSoftDotTexture() {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.75)');
+      grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.22)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const softDotTex = createSoftDotTexture();
+
+    const container = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.05);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff6ed, 0.85);
+    keyLight.position.set(2.5, 4.5, 5.0);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xffd6e6, 0.35);
+    rimLight.position.set(-3.0, 2.0, -3.0);
+    scene.add(rimLight);
+
+    function createStageVisual(data) {
+      const group = new THREE.Group();
+
+      const vCount = data.meshPositions.length / 3;
+      const geo = new THREE.BufferGeometry();
+      const curPos = new Float32Array(vCount * 3);
+      const basePos = new Float32Array(data.meshPositions);
+      const originPos = new Float32Array(data.meshOrigins);
+      const colors = new Float32Array(data.meshColors);
+      const delays = new Float32Array(data.meshDelays);
+
+      curPos.set(originPos);
+      geo.setAttribute('position', new THREE.BufferAttribute(curPos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(data.meshIndices);
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.72,
+        metalness: 0.04,
+        side: THREE.DoubleSide
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData = { curPos, basePos, originPos, delays, vCount, geo };
+      group.add(mesh);
+
+      let pointsObj = null;
+      if (data.ptsPositions.length > 0) {
+        const pCount = data.ptsPositions.length / 3;
+        const pGeo = new THREE.BufferGeometry();
+        const pCur = new Float32Array(pCount * 3);
+        const pBase = new Float32Array(data.ptsPositions);
+        const pOrigin = new Float32Array(data.ptsOrigins);
+        const pColors = new Float32Array(data.ptsColors);
+        const pDelays = new Float32Array(data.ptsDelays);
+
+        pCur.set(pOrigin);
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pCur, 3));
+        pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+
+        const pMat = new THREE.PointsMaterial({
+          size: isMobile ? 0.045 : 0.036,
+          map: softDotTex,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+          blending: THREE.NormalBlending
+        });
+
+        pointsObj = new THREE.Points(pGeo, pMat);
+        pointsObj.userData = { curPos: pCur, basePos: pBase, originPos: pOrigin, delays: pDelays, count: pCount, geo: pGeo };
+        group.add(pointsObj);
+      }
+
+      group.userData = { mesh, pointsObj };
+      return group;
+    }
+
+    function animateGeometrySet(item, progress, time) {
+      if (!item) return;
+      const { curPos, basePos, originPos, delays, geo } = item.userData;
+      const count = item.userData.vCount ?? item.userData.count;
+
+      for (let i = 0; i < count; i++) {
+        const d = delays[i];
+        const localT = Math.min(1, Math.max(0, (progress - d) / Math.max(0.08, 1 - d * 0.72)));
+        const e = easeOutQuint(localT);
+
+        const bx = basePos[i * 3];
+        const by = basePos[i * 3 + 1];
+        const bz = basePos[i * 3 + 2];
+
+        const ox = originPos[i * 3];
+        const oy = originPos[i * 3 + 1];
+        const oz = originPos[i * 3 + 2];
+
+        const heightFactor = Math.max(0, (by + 1.4) / 3.0);
+        const swayX = Math.sin(time * 1.35 + by * 2.0 + bx * 1.4) * 0.018 * e * heightFactor;
+        const swayZ = Math.cos(time * 1.1 + by * 1.7 + bz * 1.6) * 0.014 * e * heightFactor;
+
+        curPos[i * 3] = ox + (bx - ox) * e + swayX;
+        curPos[i * 3 + 1] = oy + (by - oy) * e;
+        curPos[i * 3 + 2] = oz + (bz - oz) * e + swayZ;
+      }
+
+      geo.attributes.position.needsUpdate = true;
+      if (item.userData.vCount) {
+        geo.computeVertexNormals();
+      }
+    }
+
+    function updateStageGrowth(group, progress, time) {
+      animateGeometrySet(group.userData.mesh, progress, time);
+      animateGeometrySet(group.userData.pointsObj, progress, time);
+    }
+
+    function createBuilderCollector() {
+      return {
+        meshPositions: [],
+        meshOrigins: [],
+        meshColors: [],
+        meshDelays: [],
+        meshIndices: [],
+        ptsPositions: [],
+        ptsOrigins: [],
+        ptsColors: [],
+        ptsDelays: []
+      };
+    }
+
+    function addPoint(b, x, y, z, ox, oy, oz, r, g, bCol, delay) {
+      b.ptsPositions.push(x, y, z);
+      b.ptsOrigins.push(ox, oy, oz);
+      b.ptsColors.push(r, g, bCol);
+      b.ptsDelays.push(delay);
+    }
+
+    function addCurvedBlade(b, rand, opts) {
+      const {
+        originX, originY, originZ,
+        ox, oy, oz,
+        yaw, pitch, roll,
+        length, maxWidth, curlY, cupZ,
+        segU = 14, segV = 7,
+        baseDelay = 0.2,
+        colorFn,
+        fuzzCount = 0,
+        speckleChance = 0
+      } = opts;
+
+      const rotEuler = new THREE.Euler(pitch, yaw, roll, 'YXZ');
+      const vStart = b.meshPositions.length / 3;
+
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const widthProfile = Math.sin(u * Math.PI) * (1 - 0.18 * Math.pow(u, 2.2));
+        const halfW = maxWidth * 0.5 * widthProfile;
+
+        for (let iv = 0; iv <= segV; iv++) {
+          const vNorm = (iv / segV) * 2 - 1;
+          const localX = vNorm * halfW;
+          const localY = u * length;
+          const localZ =
+            Math.pow(u, 1.9) * curlY +
+            (1 - vNorm * vNorm) * cupZ * Math.sin(u * Math.PI * 0.85);
+
+          const vec = new THREE.Vector3(localX, localY, localZ).applyEuler(rotEuler);
+          const wx = originX + vec.x;
+          const wy = originY + vec.y;
+          const wz = originZ + vec.z;
+
+          const col = colorFn(u, Math.abs(vNorm), rand);
+          b.meshPositions.push(wx, wy, wz);
+          b.meshOrigins.push(ox, oy, oz);
+          b.meshColors.push(col[0], col[1], col[2]);
+          b.meshDelays.push(baseDelay + u * 0.28);
+
+          const isEdge = Math.abs(vNorm) > 0.82 && u > 0.15;
+          if ((isEdge && fuzzCount > 0 && rand() < fuzzCount) || (speckleChance > 0 && u < 0.65 && Math.abs(vNorm) < 0.45 && rand() < speckleChance)) {
+            const fuzzSpread = isEdge ? 0.045 : 0.008;
+            const fx = wx + (rand() - 0.5) * fuzzSpread;
+            const fy = wy + (rand() - 0.5) * fuzzSpread;
+            const fz = wz + (rand() - 0.5) * fuzzSpread;
+
+            if (isEdge) {
+              addPoint(
+                b, fx, fy, fz, ox, oy, oz,
+                Math.min(0.95, col[0] * 0.65 + 0.35),
+                Math.min(0.92, col[1] * 0.65 + 0.35),
+                Math.min(0.94, col[2] * 0.65 + 0.35),
+                baseDelay + u * 0.28 + 0.04
+              );
+            } else {
+              addPoint(b, fx, fy, fz, ox, oy, oz, 0.16, 0.02, 0.05, baseDelay + u * 0.28);
+            }
+          }
+        }
+      }
+
+      const cols = segV + 1;
+      for (let iu = 0; iu < segU; iu++) {
+        for (let iv = 0; iv < segV; iv++) {
+          const a = vStart + iu * cols + iv;
+          const bIdx = vStart + (iu + 1) * cols + iv;
+          const cIdx = vStart + (iu + 1) * cols + (iv + 1);
+          const dIdx = vStart + iu * cols + (iv + 1);
+          b.meshIndices.push(a, bIdx, dIdx, bIdx, cIdx, dIdx);
+        }
+      }
+    }
+
+    function addStemTube(b, rand, topX, topY, topZ, botX, botY, botZ, tieX = null, tieY = null, tieZ = null, radius = 0.028, segs = 22) {
+      const radialSegs = 8;
+      const vStart = b.meshPositions.length / 3;
+      const pts = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        let px, py, pz;
+        if (tieX !== null && t > 0.35) {
+          const u2 = (t - 0.35) / 0.65;
+          px = THREE.MathUtils.lerp(tieX, topX, u2) + Math.sin(u2 * Math.PI) * (topX - tieX) * 0.12;
+          py = THREE.MathUtils.lerp(tieY, topY, u2);
+          pz = THREE.MathUtils.lerp(tieZ, topZ, u2);
+        } else if (tieX !== null) {
+          const u1 = t / 0.35;
+          px = THREE.MathUtils.lerp(botX, tieX, u1);
+          py = THREE.MathUtils.lerp(botY, tieY, u1);
+          pz = THREE.MathUtils.lerp(botZ, tieZ, u1);
+        } else {
+          px = THREE.MathUtils.lerp(botX, topX, t) + Math.sin(t * Math.PI) * (topX - botX) * 0.15;
+          py = THREE.MathUtils.lerp(botY, topY, t);
+          pz = THREE.MathUtils.lerp(botZ, topZ, t) + Math.cos(t * Math.PI) * 0.06;
+        }
+        pts.push(new THREE.Vector3(px, py, pz));
+      }
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const p = pts[i];
+        const tangent = new THREE.Vector3()
+          .subVectors(pts[Math.min(segs, i + 1)], pts[Math.max(0, i - 1)])
+          .normalize();
+        const upRef = Math.abs(tangent.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+        const side1 = new THREE.Vector3().crossVectors(tangent, upRef).normalize();
+        const side2 = new THREE.Vector3().crossVectors(tangent, side1).normalize();
+
+        const rCur = radius * (1.12 - t * 0.25);
+        for (let j = 0; j <= radialSegs; j++) {
+          const ang = (j / radialSegs) * Math.PI * 2;
+          const vx = p.x + (side1.x * Math.cos(ang) + side2.x * Math.sin(ang)) * rCur;
+          const vy = p.y + (side1.y * Math.cos(ang) + side2.y * Math.sin(ang)) * rCur;
+          const vz = p.z + (side1.z * Math.cos(ang) + side2.z * Math.sin(ang)) * rCur;
+
+          const shade = 0.85 + 0.15 * Math.cos(ang);
+          b.meshPositions.push(vx, vy, vz);
+          b.meshOrigins.push(botX, botY, botZ);
+          b.meshColors.push(0.14 * shade, (0.46 + (rand() - 0.5) * 0.08) * shade, 0.13 * shade);
+          b.meshDelays.push(t * 0.24);
+        }
+      }
+
+      const ringStride = radialSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = vStart + i * ringStride + j;
+          const bIdx = vStart + (i + 1) * ringStride + j;
+          const cIdx = vStart + (i + 1) * ringStride + (j + 1);
+          const dIdx = vStart + i * ringStride + (j + 1);
+          b.meshIndices.push(a, bIdx, dIdx, bIdx, cIdx, dIdx);
+        }
+      }
+
+      for (let l = 0; l < 2; l++) {
+        const lt = 0.32 + l * 0.22;
+        const lPt = pts[Math.min(segs, Math.floor(lt * segs))];
+        addCurvedBlade(b, rand, {
+          originX: lPt.x,
+          originY: lPt.y,
+          originZ: lPt.z,
+          ox: lPt.x,
+          oy: lPt.y - 0.2,
+          oz: lPt.z,
+          yaw: l === 0 ? Math.PI * 0.42 : -Math.PI * 0.42,
+          pitch: 0.35,
+          roll: l === 0 ? 0.2 : -0.2,
+          length: 0.52,
+          maxWidth: 0.16,
+          curlY: -0.14,
+          cupZ: 0.03,
+          segU: 8,
+          segV: 4,
+          baseDelay: 0.16 + l * 0.08,
+          colorFn: (u, _e, rng) => [
+            0.13,
+            0.45 + u * 0.12 + (rng() - 0.5) * 0.06,
+            0.12
+          ]
+        });
+      }
+    }
+
+    function buildHydrangea(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(101);
+      const b = createBuilderCollector();
+      const stems = [
+        { tx: -0.22, ty: 0.55, tz: 0.05, bx: -0.05 },
+        { tx: 0.24, ty: 0.48, tz: -0.05, bx: 0.05 },
+        { tx: 0.02, ty: 0.82, tz: 0.08, bx: 0.0 }
+      ];
+      stems.forEach((s) => {
+        addStemTube(
+          b, rand,
+          offsetX + s.tx * scale, offsetY + s.ty * scale, offsetZ + s.tz * scale,
+          offsetX + s.bx * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.026 * scale
+        );
+      });
+
+      const clusters = [
+        { cx: -0.34, cy: 0.62, cz: 0.12, rad: 0.52, mode: 'blue' },
+        { cx: 0.36, cy: 0.52, cz: 0.16, rad: 0.5, mode: 'pink' },
+        { cx: 0.04, cy: 0.96, cz: -0.02, rad: 0.54, mode: 'mixed' }
+      ];
+
+      clusters.forEach((cl, cIdx) => {
+        const count = 48;
+        for (let i = 0; i < count; i++) {
+          const phi = Math.acos(1 - (2 * (i + 0.5)) / count) * 0.72;
+          const theta = i * 2.39996 + cIdx;
+          const r = cl.rad * (0.55 + 0.45 * rand());
+          const fx = offsetX + (cl.cx + Math.sin(phi) * Math.cos(theta) * r) * scale;
+          const fy = offsetY + (cl.cy + Math.cos(phi) * r * 0.92) * scale;
+          const fz = offsetZ + (cl.cz + Math.sin(phi) * Math.sin(theta) * r) * scale;
+
+          const isBlue = cl.mode === 'blue' || (cl.mode === 'mixed' && i % 2 === 0);
+          for (let p = 0; p < 4; p++) {
+            addCurvedBlade(b, rand, {
+              originX: fx, originY: fy, originZ: fz,
+              ox: fx, oy: fy - 0.25 * scale, oz: fz,
+              yaw: theta + (p / 4) * Math.PI * 2,
+              pitch: 0.65 + (rand() - 0.5) * 0.35,
+              roll: 0,
+              length: 0.11 * scale,
+              maxWidth: 0.095 * scale,
+              curlY: -0.03 * scale,
+              cupZ: 0.02 * scale,
+              segU: 5, segV: 3,
+              baseDelay: 0.2 + cIdx * 0.06 + (i / count) * 0.2,
+              colorFn: (u) => isBlue
+                ? [0.22 + u * 0.28, 0.56 + u * 0.22, 0.88 + u * 0.08]
+                : [0.9 + u * 0.07, 0.42 + u * 0.26, 0.68 + u * 0.16]
+            });
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildLavender(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(202);
+      const b = createBuilderCollector();
+      const spikes = [-0.42, -0.21, 0.0, 0.21, 0.42];
+
+      spikes.forEach((sx, idx) => {
+        const topY = 1.42 - Math.abs(sx) * 0.42;
+        const topX = sx * 1.15;
+        addStemTube(
+          b, rand,
+          offsetX + topX * scale, offsetY + topY * scale, offsetZ,
+          offsetX + sx * 0.22 * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.02 * scale
+        );
+
+        const tiers = 12;
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / tiers;
+          const yPos = offsetY + THREE.MathUtils.lerp(0.18, topY - 0.05, frac) * scale;
+          const xPos = offsetX + THREE.MathUtils.lerp(sx * 0.85, topX, frac) * scale;
+          const around = 5;
+          for (let a = 0; a < around; a++) {
+            const ang = (a / around) * Math.PI * 2 + t * 0.75;
+            const rad = 0.085 * (1 - frac * 0.35) * scale;
+            const fx = xPos + Math.cos(ang) * rad;
+            const fz = offsetZ + Math.sin(ang) * rad;
+
+            for (let p = 0; p < 4; p++) {
+              addCurvedBlade(b, rand, {
+                originX: fx, originY: yPos, originZ: fz,
+                ox: fx, oy: yPos - 0.2 * scale, oz: fz,
+                yaw: ang + (p / 4) * Math.PI * 2,
+                pitch: 0.72,
+                roll: 0,
+                length: 0.095 * scale,
+                maxWidth: 0.075 * scale,
+                curlY: -0.025 * scale,
+                cupZ: 0.015 * scale,
+                segU: 4, segV: 3,
+                baseDelay: 0.18 + frac * 0.3 + idx * 0.03,
+                colorFn: (u, _e, rng) => [
+                  0.46 + u * 0.2 + (rng() - 0.5) * 0.08,
+                  0.28 + u * 0.18 + (rng() - 0.5) * 0.06,
+                  0.82 + u * 0.12
+                ],
+                fuzzCount: 0.35
+              });
+            }
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildSunflower(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(303);
+      const b = createBuilderCollector();
+      const heads = [
+        { cx: -0.32, cy: 0.35, cz: -0.08, r: 0.5 },
+        { cx: 0.34, cy: 0.22, cz: 0.06, r: 0.46 },
+        { cx: 0.04, cy: 0.78, cz: 0.1, r: 0.6 }
+      ];
+
+      heads.forEach((h, hIdx) => {
+        const hx = offsetX + h.cx * scale;
+        const hy = offsetY + h.cy * scale;
+        const hz = offsetZ + h.cz * scale;
+
+        addStemTube(
+          b, rand,
+          hx, hy, hz,
+          offsetX + h.cx * 0.15 * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.028 * scale
+        );
+
+        const layers = 2;
+        for (let l = 0; l < layers; l++) {
+          const count = l === 0 ? 28 : 22;
+          const len = h.r * (l === 0 ? 1.02 : 0.84) * scale;
+          for (let p = 0; p < count; p++) {
+            const ang = (p / count) * Math.PI * 2 + l * 0.14;
+            addCurvedBlade(b, rand, {
+              originX: hx + Math.cos(ang) * h.r * 0.32 * scale,
+              originY: hy + 0.02 * scale,
+              originZ: hz + Math.sin(ang) * h.r * 0.32 * scale,
+              ox: hx, oy: hy - 0.15 * scale, oz: hz,
+              yaw: -ang + Math.PI * 0.5,
+              pitch: Math.PI * 0.5 - (0.14 + l * 0.12),
+              roll: 0,
+              length: len,
+              maxWidth: h.r * 0.22 * scale,
+              curlY: 0.06 * scale,
+              cupZ: 0.025 * scale,
+              segU: 10, segV: 5,
+              baseDelay: 0.2 + hIdx * 0.07 + l * 0.06,
+              colorFn: (u) => [
+                0.96 + (1 - u) * 0.03,
+                0.56 + u * 0.28,
+                0.04 + u * 0.03
+              ]
+            });
+          }
+        }
+
+        const discRad = h.r * 0.42 * scale;
+        const dSegs = 12;
+        const vCenter = b.meshPositions.length / 3;
+        b.meshPositions.push(hx, hy + 0.08 * scale, hz);
+        b.meshOrigins.push(hx, hy, hz);
+        b.meshColors.push(0.18, 0.09, 0.02);
+        b.meshDelays.push(0.22 + hIdx * 0.07);
+
+        for (let s = 0; s <= dSegs; s++) {
+          const ang = (s / dSegs) * Math.PI * 2;
+          b.meshPositions.push(hx + Math.cos(ang) * discRad, hy + 0.03 * scale, hz + Math.sin(ang) * discRad);
+          b.meshOrigins.push(hx, hy, hz);
+          b.meshColors.push(0.32, 0.16, 0.03);
+          b.meshDelays.push(0.24 + hIdx * 0.07);
+        }
+        for (let s = 0; s < dSegs; s++) {
+          b.meshIndices.push(vCenter, vCenter + 1 + s, vCenter + 2 + s);
+        }
+      });
+
+      return b;
+    }
+
+    function buildSpiderLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(404);
+      const b = createBuilderCollector();
+      const centers = [
+        { x: -0.35, y: 0.45, z: 0.0 },
+        { x: 0.36, y: 0.52, z: 0.05 },
+        { x: 0.0, y: 0.92, z: 0.08 }
+      ];
+
+      centers.forEach((c, idx) => {
+        const cx = offsetX + c.x * scale;
+        const cy = offsetY + c.y * scale;
+        const cz = offsetZ + c.z * scale;
+
+        addStemTube(
+          b, rand,
+          cx, cy, cz,
+          offsetX + c.x * 0.2 * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.022 * scale
+        );
+
+        for (let p = 0; p < 6; p++) {
+          const ang = (p / 6) * Math.PI * 2 + idx * 0.35;
+          addCurvedBlade(b, rand, {
+            originX: cx, originY: cy, originZ: cz,
+            ox: cx, oy: cy, oz: cz,
+            yaw: -ang + Math.PI * 0.5,
+            pitch: Math.PI * 0.42,
+            roll: 0,
+            length: 0.68 * scale,
+            maxWidth: 0.085 * scale,
+            curlY: -0.22 * scale,
+            cupZ: 0.015 * scale,
+            segU: 12, segV: 4,
+            baseDelay: 0.18 + idx * 0.06,
+            colorFn: (u) => [0.92, 0.06 + u * 0.08, 0.12 + u * 0.08],
+            fuzzCount: 0.35
+          });
+        }
+
+        for (let st = 0; st < 10; st++) {
+          const ang = (st / 10) * Math.PI * 2 + 0.2;
+          const len = (0.72 + rand() * 0.35) * scale;
+          const elev = 0.35 + rand() * 0.65;
+          for (let k = 0; k <= 12; k++) {
+            const u = k / 12;
+            const rDist = u * len * Math.cos(elev * 0.5);
+            const yArc = u * len * Math.sin(elev * 0.6) - u * u * 0.22 * scale;
+            const isTip = u > 0.88;
+            addPoint(
+              b,
+              cx + Math.cos(ang) * rDist,
+              cy + yArc,
+              cz + Math.sin(ang) * rDist,
+              cx, cy, cz,
+              isTip ? 1.0 : 0.88,
+              isTip ? 0.38 : 0.06,
+              isTip ? 0.22 : 0.12,
+              0.25 + idx * 0.06 + u * 0.32
+            );
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildRoses(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(505);
+      const b = createBuilderCollector();
+      const roses = [
+        { cx: -0.34, cy: 0.42, cz: 0.12, rad: 0.5, tone: 'crimson' },
+        { cx: 0.32, cy: 0.34, cz: 0.15, rad: 0.46, tone: 'pink' },
+        { cx: 0.04, cy: 0.84, cz: -0.02, rad: 0.54, tone: 'crimson' }
+      ];
+
+      roses.forEach((rs, rIdx) => {
+        const rx = offsetX + rs.cx * scale;
+        const ry = offsetY + rs.cy * scale;
+        const rz = offsetZ + rs.cz * scale;
+
+        addStemTube(
+          b, rand,
+          rx, ry, rz,
+          offsetX + rs.cx * 0.15 * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.026 * scale
+        );
+
+        const shells = 6;
+        for (let sh = 0; sh < shells; sh++) {
+          const sFrac = (sh + 1) / shells;
+          const count = 5 + sh * 2;
+          const rShell = rs.rad * sFrac * scale;
+
+          for (let p = 0; p < count; p++) {
+            const ang = (p / count) * Math.PI * 2 + sh * 0.7;
+            addCurvedBlade(b, rand, {
+              originX: rx + Math.cos(ang) * rShell * 0.25,
+              originY: ry + (1 - sFrac) * 0.14 * scale,
+              originZ: rz + Math.sin(ang) * rShell * 0.25,
+              ox: rx, oy: ry - 0.15 * scale, oz: rz,
+              yaw: -ang + Math.PI * 0.5,
+              pitch: 0.35 + sFrac * 0.65,
+              roll: 0,
+              length: rShell * 0.78,
+              maxWidth: rShell * 0.82,
+              curlY: 0.06 * scale,
+              cupZ: 0.05 * scale,
+              segU: 8, segV: 5,
+              baseDelay: 0.18 + rIdx * 0.06 + sFrac * 0.3,
+              colorFn: (u, edge) => {
+                if (rs.tone === 'pink') {
+                  return [
+                    0.9 + edge * 0.06,
+                    0.36 + u * 0.24 + edge * 0.14,
+                    0.56 + u * 0.18 + edge * 0.12
+                  ];
+                }
+                return [
+                  0.72 + u * 0.2 + edge * 0.05,
+                  0.04 + (1 - sFrac) * 0.05,
+                  0.09 + u * 0.1
+                ];
+              },
+              fuzzCount: 0.45
+            });
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildRedLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(606);
+      const b = createBuilderCollector();
+      const blooms = [
+        { cx: -0.42, cy: 0.18, cz: 0.05, sc: 0.76 },
+        { cx: 0.22, cy: 0.82, cz: 0.08, sc: 1.04 }
+      ];
+
+      blooms.forEach((bl, bIdx) => {
+        const bx = offsetX + bl.cx * scale;
+        const by = offsetY + bl.cy * scale;
+        const bz = offsetZ + bl.cz * scale;
+
+        addStemTube(
+          b, rand,
+          bx, by, bz,
+          offsetX + bl.cx * 0.12 * scale, offsetY - 1.65 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.025 * scale
+        );
+
+        for (let p = 0; p < 6; p++) {
+          const ang = (p / 6) * Math.PI * 2 + bIdx * 0.45;
+          addCurvedBlade(b, rand, {
+            originX: bx, originY: by, originZ: bz,
+            ox: bx, oy: by - 0.15 * scale, oz: bz,
+            yaw: -ang + Math.PI * 0.5,
+            pitch: Math.PI * 0.46,
+            roll: 0,
+            length: 0.76 * bl.sc * scale,
+            maxWidth: 0.34 * bl.sc * scale,
+            curlY: -0.14 * bl.sc * scale,
+            cupZ: 0.04 * bl.sc * scale,
+            segU: 14, segV: 8,
+            baseDelay: 0.18 + bIdx * 0.08,
+            colorFn: (u, edge) => [
+              0.88 + edge * 0.07,
+              0.08 + edge * 0.28,
+              0.22 + edge * 0.24
+            ],
+            fuzzCount: 0.75,
+            speckleChance: 0.14
+          });
+        }
+
+        for (let st = 0; st < 6; st++) {
+          const ang = (st / 6) * Math.PI * 2 + 0.26;
+          const len = 0.48 * bl.sc * scale;
+          for (let k = 0; k <= 10; k++) {
+            const u = k / 10;
+            const tip = u > 0.85;
+            addPoint(
+              b,
+              bx + Math.cos(ang) * u * len * 0.72,
+              by + u * len * 0.65,
+              bz + Math.sin(ang) * u * len * 0.72,
+              bx, by, bz,
+              tip ? 1.0 : 0.86,
+              tip ? 0.54 : 0.76,
+              tip ? 0.06 : 0.22,
+              0.26 + bIdx * 0.08 + u * 0.25
+            );
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function mergeBuilders(list) {
+      const out = createBuilderCollector();
+      list.forEach((item) => {
+        const vOffset = out.meshPositions.length / 3;
+        out.meshPositions.push(...item.meshPositions);
+        out.meshOrigins.push(...item.meshOrigins);
+        out.meshColors.push(...item.meshColors);
+        out.meshDelays.push(...item.meshDelays);
+        item.meshIndices.forEach((idx) => out.meshIndices.push(idx + vOffset));
+
+        out.ptsPositions.push(...item.ptsPositions);
+        out.ptsOrigins.push(...item.ptsOrigins);
+        out.ptsColors.push(...item.ptsColors);
+        out.ptsDelays.push(...item.ptsDelays);
+      });
+      return out;
+    }
+
+    function buildMixedBouquet() {
+      const tie = { x: 0.0, y: -0.58, z: 0.06 };
+      return mergeBuilders([
+        buildSpiderLily(-0.26, 0.72, -0.08, 0.74, tie),
+        buildSunflower(0.06, 0.68, -0.05, 0.72, tie),
+        buildHydrangea(0.42, 0.44, 0.12, 0.72, tie),
+        buildRoses(-0.34, 0.14, 0.2, 0.74, tie),
+        buildRedLily(0.1, 0.24, 0.24, 0.65, tie)
+      ]);
+    }
+
+    const stageBuilders = [
+      () => buildHydrangea(),
+      () => buildLavender(),
+      () => buildSunflower(),
+      () => buildSpiderLily(),
+      () => buildRoses(),
+      () => buildRedLily(),
+      () => buildMixedBouquet()
+    ];
+
+    const stageGroups = stageBuilders.map((fn) => {
+      const grp = createStageVisual(fn());
+      grp.visible = false;
+      scene.add(grp);
+      return grp;
+    });
+
+    let audioCtx = null;
+    let soundEnabled = false;
+
+    function playBloomChime(stageIndex) {
+      if (!soundEnabled) return;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      const scaleNotes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
+      const freq = scaleNotes[stageIndex % scaleNotes.length];
+      const now = audioCtx.currentTime;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 1.85);
+    }
+
+    const introOverlay = document.getElementById('intro-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const stageLabel = document.getElementById('stage-label');
+    const dedicationCard = document.getElementById('dedication-card');
+    const letterToggleBtn = document.getElementById('letter-toggle-btn');
+    const letterPanel = document.getElementById('letter-panel');
+    const soundBtn = document.getElementById('sound-btn');
+    const replayBtn = document.getElementById('replay-btn');
+    const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+
+    let currentStage = 0;
+    let stageElapsed = 0;
+    let autoSequence = false;
+    let dedicationTimer = 0;
+    let started = false;
+
+    function setLetterOpen(open) {
+      letterPanel.classList.toggle('open', open);
+      dedicationCard.classList.toggle('expanded', open);
+      letterToggleBtn.textContent = open ? 'Hide Letter' : 'Read Letter';
+      letterToggleBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    letterToggleBtn.addEventListener('click', () => {
+      const isOpen = letterPanel.classList.contains('open');
+      setLetterOpen(!isOpen);
+    });
+
+    function getCameraFraming(aspect, isBouquetWithCard, isLetterExpanded) {
+      const baseZ = aspect < 1 ? Math.min(9.4, 4.9 / Math.max(0.45, aspect * 0.95)) : 5.4;
+      const baseY = isBouquetWithCard
+        ? (aspect < 1 ? (isLetterExpanded ? -0.35 : -0.15) : 0.25)
+        : 0.18;
+      const lookY = isBouquetWithCard
+        ? (aspect < 1 ? (isLetterExpanded ? -0.62 : -0.4) : 0.05)
+        : 0.05;
+      return { z: baseZ, y: baseY, lookY };
+    }
+
+    function applyResize() {
+      const aspect = window.innerWidth / window.innerHeight;
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function setStage(index, fromAuto = false) {
+      currentStage = ((index % STAGES.length) + STAGES.length) % STAGES.length;
+      stageElapsed = 0;
+      dedicationTimer = 0;
+      dedicationCard.classList.remove('visible');
+      setLetterOpen(false);
+
+      stageGroups.forEach((grp, i) => {
+        grp.visible = i === currentStage;
+        if (i === currentStage) {
+          updateStageGrowth(grp, 0.01, performance.now() * 0.001);
+        }
+      });
+
+      stageLabel.textContent = STAGES[currentStage].name;
+      tabButtons.forEach((btn, i) => {
+        btn.classList.toggle('active', i === currentStage);
+      });
+
+      if (!fromAuto) {
+        autoSequence = currentStage === 6;
+      }
+
+      playBloomChime(currentStage);
+    }
+
+    function startFullSequence() {
+      started = true;
+      autoSequence = true;
+      introOverlay.classList.add('hidden');
+      setStage(0, true);
+    }
+
+    startBtn.addEventListener('click', startFullSequence);
+
+    replayBtn.addEventListener('click', () => {
+      introOverlay.classList.add('hidden');
+      started = true;
+      autoSequence = true;
+      setStage(0, true);
+    });
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        introOverlay.classList.add('hidden');
+        started = true;
+        const idx = Number(btn.dataset.stage);
+        setStage(idx, false);
+      });
+    });
+
+    soundBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? 'Sound: On' : 'Sound: Off';
+      soundBtn.setAttribute('aria-pressed', String(soundEnabled));
+      if (soundEnabled) {
+        playBloomChime(currentStage);
+      }
+    });
+
+    let isDragging = false;
+    let prevX = 0;
+    let prevY = 0;
+    let targetRotY = 0;
+    let targetRotX = 0;
+    let rotY = 0;
+    let rotX = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - prevX;
+      const dy = e.clientY - prevY;
+      prevX = e.clientX;
+      prevY = e.clientY;
+
+      targetRotY += dx * 0.007;
+      targetRotX = THREE.MathUtils.clamp(targetRotX + dy * 0.004, -0.45, 0.45);
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+    });
+
+    window.addEventListener('resize', applyResize);
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) * 0.001);
+      lastTime = now;
+      const elapsedSec = now * 0.001;
+
+      if (started) {
+        stageElapsed += dt;
+        const activeGrp = stageGroups[currentStage];
+        const growProgress = Math.min(1, stageElapsed / 1.45);
+        updateStageGrowth(activeGrp, growProgress, elapsedSec);
+
+        if (autoSequence && currentStage < STAGES.length - 1) {
+          if (stageElapsed >= STAGES[currentStage].duration) {
+            setStage(currentStage + 1, true);
+          }
+        } else if (currentStage === STAGES.length - 1) {
+          dedicationTimer += dt;
+          if (dedicationTimer >= 1.35) {
+            dedicationCard.classList.add('visible');
+          }
+        }
+      }
+
+      if (!isDragging) {
+        targetRotY += dt * 0.16;
+      }
+      rotY += (targetRotY - rotY) * 0.08;
+      rotX += (targetRotX - rotX) * 0.08;
+
+      stageGroups.forEach((grp) => {
+        if (grp.visible) {
+          grp.rotation.y = rotY;
+          grp.rotation.x = rotX;
+        }
+      });
+
+      const aspect = window.innerWidth / window.innerHeight;
+      const cardVisible = currentStage === STAGES.length - 1 && dedicationCard.classList.contains('visible');
+      const letterExpanded = cardVisible && letterPanel.classList.contains('open');
+      const framing = getCameraFraming(aspect, cardVisible, letterExpanded);
+
+      camera.position.z += (framing.z - camera.position.z) * 0.08;
+      camera.position.x = Math.sin(elapsedSec * 0.35) * 0.18;
+      camera.position.y += (framing.y + Math.cos(elapsedSec * 0.28) * 0.08 - camera.position.y) * 0.08;
+      camera.lookAt(0, framing.lookY, 0);
+
+      renderer.render(scene, camera);
+    }
+
+    applyResize();
+    const initFraming = getCameraFraming(window.innerWidth / window.innerHeight, false, false);
+    camera.position.set(0, initFraming.y, initFraming.z);
+    stageGroups[0].visible = true;
+    updateStageGrowth(stageGroups[0], 1, 0);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
