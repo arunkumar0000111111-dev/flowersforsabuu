@@ -177,7 +177,7 @@
     #dedication-card {
       position: fixed;
       left: 50%;
-      bottom: 124px;
+      bottom: 126px;
       transform: translate(-50%, 16px);
       z-index: 12;
       width: min(92vw, 520px);
@@ -185,7 +185,7 @@
       overflow-y: auto;
       padding: 12px 15px;
       border-radius: 20px;
-      background: rgba(10, 10, 14, 0.86);
+      background: rgba(10, 10, 14, 0.88);
       border: 1px solid rgba(255, 145, 180, 0.28);
       backdrop-filter: blur(12px);
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.88);
@@ -342,7 +342,7 @@
 
     @media (max-width: 600px) {
       #dedication-card {
-        bottom: 120px;
+        bottom: 122px;
         padding: 11px 13px;
       }
     }
@@ -443,7 +443,7 @@
       return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 5);
     }
 
-    function createSoftDotTexture() {
+    function createVelvetDotTexture() {
       const size = 64;
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -451,15 +451,15 @@
       const ctx = canvas.getContext('2d');
       const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
       grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.75)');
-      grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.22)');
+      grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.85)');
+      grad.addColorStop(0.8, 'rgba(255, 255, 255, 0.3)');
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, size, size);
       return new THREE.CanvasTexture(canvas);
     }
 
-    const softDotTex = createSoftDotTexture();
+    const velvetDotTex = createVelvetDotTexture();
 
     const container = document.getElementById('canvas-wrap');
     const scene = new THREE.Scene();
@@ -476,44 +476,709 @@
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.05);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.1);
     scene.add(ambientLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6ed, 0.85);
+    const keyLight = new THREE.DirectionalLight(0xfff6ed, 0.9);
     keyLight.position.set(2.5, 4.5, 5.0);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffd6e6, 0.35);
+    const rimLight = new THREE.DirectionalLight(0xffd6e6, 0.45);
     rimLight.position.set(-3.0, 2.0, -3.0);
     scene.add(rimLight);
+
+    function createCollector() {
+      return {
+        meshPositions: [],
+        meshOrigins: [],
+        meshColors: [],
+        meshDelays: [],
+        meshIndices: [],
+        ptsPositions: [],
+        ptsOrigins: [],
+        ptsColors: [],
+        ptsDelays: []
+      };
+    }
+
+    function pushDot(b, x, y, z, ox, oy, oz, r, g, bCol, delay) {
+      b.ptsPositions.push(x, y, z);
+      b.ptsOrigins.push(ox, oy, oz);
+      b.ptsColors.push(r, g, bCol);
+      b.ptsDelays.push(delay);
+    }
+
+    /**
+     * Generates a dense, velvety petal surface made of closely packed micro-points
+     * plus feathery edge hairs and subtle speckles—matching the @TOHA.DID aesthetic.
+     */
+    function addVelvetPetal(b, rand, opts) {
+      const {
+        originX, originY, originZ,
+        ox, oy, oz,
+        azimuth,
+        tiltFromUp,
+        roll = 0,
+        length,
+        maxWidth,
+        archOut = 0.14,
+        cupDepth = 0.05,
+        stepsS = 18,
+        stepsW = 10,
+        baseDelay = 0.2,
+        colorFn,
+        hairFringe = 0.55,
+        speckleChance = 0
+      } = opts;
+
+      const frame = new THREE.Euler(tiltFromUp, azimuth, roll, 'YXZ');
+
+      for (let is = 0; is <= stepsS; is++) {
+        const s = is / stepsS;
+        const widthProfile = Math.sin(s * Math.PI) * (1 - 0.12 * Math.pow(s, 2.0));
+        const halfW = maxWidth * 0.5 * widthProfile;
+
+        for (let iw = 0; iw <= stepsW; iw++) {
+          const wNorm = (iw / stepsW) * 2 - 1;
+          const jitterW = (rand() - 0.5) * (maxWidth / stepsW) * 0.65;
+          const jitterS = (rand() - 0.5) * (length / stepsS) * 0.55;
+
+          const sJ = Math.min(1, Math.max(0, s + jitterS / Math.max(0.01, length)));
+          const localX = wNorm * halfW + jitterW;
+          const localY = sJ * length;
+          const localZ =
+            Math.pow(sJ, 1.8) * archOut +
+            (1 - wNorm * wNorm) * cupDepth * Math.sin(sJ * Math.PI);
+
+          const vec = new THREE.Vector3(localX, localY, localZ).applyEuler(frame);
+          const wx = originX + vec.x;
+          const wy = originY + vec.y;
+          const wz = originZ + vec.z;
+
+          const edgeDist = Math.abs(wNorm);
+          const col = colorFn(sJ, edgeDist, rand);
+
+          if (speckleChance > 0 && sJ > 0.12 && sJ < 0.72 && edgeDist < 0.55 && rand() < speckleChance) {
+            pushDot(b, wx, wy, wz, ox, oy, oz, 0.14, 0.015, 0.04, baseDelay + sJ * 0.25);
+          } else {
+            pushDot(b, wx, wy, wz, ox, oy, oz, col[0], col[1], col[2], baseDelay + sJ * 0.25);
+          }
+
+          // Feathery fringe hairs along the petal margin
+          if (edgeDist > 0.84 && sJ > 0.18 && hairFringe > 0 && rand() < hairFringe) {
+            const strands = 3;
+            for (let h = 1; h <= strands; h++) {
+              const hFrac = h / strands;
+              const hairLen = (0.045 + rand() * 0.055) * hFrac;
+              const sideSign = wNorm >= 0 ? 1 : -1;
+              const hVec = new THREE.Vector3(
+                sideSign * hairLen * 0.85,
+                hairLen * 0.55,
+                (rand() - 0.5) * hairLen * 0.5
+              ).applyEuler(frame);
+
+              const fade = 1 - hFrac * 0.35;
+              pushDot(
+                b,
+                wx + hVec.x,
+                wy + hVec.y,
+                wz + hVec.z,
+                ox, oy, oz,
+                Math.min(1.0, (col[0] * 0.55 + 0.45) * fade),
+                Math.min(1.0, (col[1] * 0.55 + 0.42) * fade),
+                Math.min(1.0, (col[2] * 0.55 + 0.45) * fade),
+                baseDelay + sJ * 0.25 + 0.04
+              );
+            }
+          }
+        }
+      }
+    }
+
+    /**
+     * Builds a solid 3D stem tube (for clean geometry & lighting) plus dense velvety
+     * green point fibers along the stem so it blends seamlessly with the point-cloud blossoms.
+     */
+    function addStem(b, rand, topX, topY, topZ, botX, botY, botZ, tieX = null, tieY = null, tieZ = null, radius = 0.022, segs = 22) {
+      const radialSegs = 7;
+      const vStart = b.meshPositions.length / 3;
+      const pts = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        let px, py, pz;
+        if (tieX !== null && t > 0.38) {
+          const u2 = (t - 0.38) / 0.62;
+          px = THREE.MathUtils.lerp(tieX, topX, u2) + Math.sin(u2 * Math.PI) * (topX - tieX) * 0.14;
+          py = THREE.MathUtils.lerp(tieY, topY, u2);
+          pz = THREE.MathUtils.lerp(tieZ, topZ, u2) + Math.sin(u2 * Math.PI) * (topZ - tieZ) * 0.12;
+        } else if (tieX !== null) {
+          const u1 = t / 0.38;
+          const tightBotX = THREE.MathUtils.lerp(tieX, botX, 0.28);
+          const tightBotZ = THREE.MathUtils.lerp(tieZ, botZ, 0.28);
+          px = THREE.MathUtils.lerp(tightBotX, tieX, u1);
+          py = THREE.MathUtils.lerp(botY, tieY, u1);
+          pz = THREE.MathUtils.lerp(tightBotZ, tieZ, u1);
+        } else {
+          px = THREE.MathUtils.lerp(botX, topX, t) + Math.sin(t * Math.PI) * (topX - botX) * 0.14;
+          py = THREE.MathUtils.lerp(botY, topY, t);
+          pz = THREE.MathUtils.lerp(botZ, topZ, t) + Math.cos(t * Math.PI) * 0.05;
+        }
+        pts.push(new THREE.Vector3(px, py, pz));
+      }
+
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const p = pts[i];
+        const tangent = new THREE.Vector3()
+          .subVectors(pts[Math.min(segs, i + 1)], pts[Math.max(0, i - 1)])
+          .normalize();
+        const upRef = Math.abs(tangent.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+        const side1 = new THREE.Vector3().crossVectors(tangent, upRef).normalize();
+        const side2 = new THREE.Vector3().crossVectors(tangent, side1).normalize();
+
+        const rCur = radius * (1.1 - t * 0.25);
+        for (let j = 0; j <= radialSegs; j++) {
+          const ang = (j / radialSegs) * Math.PI * 2;
+          const vx = p.x + (side1.x * Math.cos(ang) + side2.x * Math.sin(ang)) * rCur;
+          const vy = p.y + (side1.y * Math.cos(ang) + side2.y * Math.sin(ang)) * rCur;
+          const vz = p.z + (side1.z * Math.cos(ang) + side2.z * Math.sin(ang)) * rCur;
+
+          const shade = 0.82 + 0.18 * Math.cos(ang);
+          b.meshPositions.push(vx, vy, vz);
+          b.meshOrigins.push(botX, botY, botZ);
+          b.meshColors.push(0.11 * shade, (0.44 + (rand() - 0.5) * 0.08) * shade, 0.1 * shade);
+          b.meshDelays.push(t * 0.22);
+        }
+
+        // Velvety green fibers along the stem
+        for (let f = 0; f < 4; f++) {
+          const fang = rand() * Math.PI * 2;
+          const frad = rCur * (0.85 + rand() * 0.7);
+          pushDot(
+            b,
+            p.x + Math.cos(fang) * frad,
+            p.y + (rand() - 0.5) * 0.04,
+            p.z + Math.sin(fang) * frad,
+            botX, botY, botZ,
+            0.12 + rand() * 0.05,
+            0.42 + rand() * 0.16,
+            0.1 + rand() * 0.04,
+            t * 0.22
+          );
+        }
+      }
+
+      const ringStride = radialSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radialSegs; j++) {
+          const a = vStart + i * ringStride + j;
+          const bIdx = vStart + (i + 1) * ringStride + j;
+          const cIdx = vStart + (i + 1) * ringStride + (j + 1);
+          const dIdx = vStart + i * ringStride + (j + 1);
+          b.meshIndices.push(a, bIdx, dIdx, bIdx, cIdx, dIdx);
+        }
+      }
+
+      // Pair of leaves
+      for (let l = 0; l < 2; l++) {
+        const lt = 0.34 + l * 0.18;
+        const lPt = pts[Math.min(segs, Math.floor(lt * segs))];
+        addVelvetPetal(b, rand, {
+          originX: lPt.x,
+          originY: lPt.y,
+          originZ: lPt.z,
+          ox: lPt.x,
+          oy: lPt.y - 0.15,
+          oz: lPt.z,
+          azimuth: l === 0 ? Math.PI * 0.45 : -Math.PI * 0.45,
+          tiltFromUp: 1.08,
+          roll: l === 0 ? 0.18 : -0.18,
+          length: 0.46,
+          maxWidth: 0.14,
+          archOut: 0.1,
+          cupDepth: 0.025,
+          stepsS: 10,
+          stepsW: 5,
+          baseDelay: 0.16 + l * 0.07,
+          hairFringe: 0.3,
+          colorFn: (s, _e, rng) => [
+            0.12,
+            0.44 + s * 0.14 + (rng() - 0.5) * 0.06,
+            0.11
+          ]
+        });
+      }
+    }
+
+    function buildHydrangea(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(101);
+      const b = createCollector();
+      const stems = [
+        { tx: -0.22, ty: 0.55, tz: 0.05, bx: -0.02 },
+        { tx: 0.24, ty: 0.48, tz: -0.05, bx: 0.02 },
+        { tx: 0.02, ty: 0.82, tz: 0.08, bx: 0.0 }
+      ];
+      stems.forEach((s) => {
+        addStem(
+          b, rand,
+          offsetX + s.tx * scale, offsetY + s.ty * scale, offsetZ + s.tz * scale,
+          offsetX + s.bx * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.022 * scale
+        );
+      });
+
+      const clusters = [
+        { cx: -0.34, cy: 0.62, cz: 0.12, rad: 0.48, mode: 'blue' },
+        { cx: 0.36, cy: 0.52, cz: 0.16, rad: 0.46, mode: 'pink' },
+        { cx: 0.04, cy: 0.96, cz: -0.02, rad: 0.5, mode: 'mixed' }
+      ];
+
+      clusters.forEach((cl, cIdx) => {
+        const count = 64;
+        for (let i = 0; i < count; i++) {
+          const phi = Math.acos(1 - (2 * (i + 0.5)) / count) * 0.75;
+          const theta = i * 2.39996 + cIdx;
+          const r = cl.rad * (0.5 + 0.5 * rand());
+          const fx = offsetX + (cl.cx + Math.sin(phi) * Math.cos(theta) * r) * scale;
+          const fy = offsetY + (cl.cy + Math.cos(phi) * r * 0.92) * scale;
+          const fz = offsetZ + (cl.cz + Math.sin(phi) * Math.sin(theta) * r) * scale;
+
+          const isBlue = cl.mode === 'blue' || (cl.mode === 'mixed' && i % 2 === 0);
+          for (let p = 0; p < 4; p++) {
+            addVelvetPetal(b, rand, {
+              originX: fx, originY: fy, originZ: fz,
+              ox: fx, oy: fy - 0.22 * scale, oz: fz,
+              azimuth: theta + (p / 4) * Math.PI * 2,
+              tiltFromUp: 1.12 + (rand() - 0.5) * 0.3,
+              length: 0.1 * scale,
+              maxWidth: 0.085 * scale,
+              archOut: 0.025 * scale,
+              cupDepth: 0.015 * scale,
+              stepsS: 5, stepsW: 3,
+              hairFringe: 0.35,
+              baseDelay: 0.2 + cIdx * 0.06 + (i / count) * 0.2,
+              colorFn: (s) => isBlue
+                ? [0.22 + s * 0.3, 0.58 + s * 0.24, 0.92 + s * 0.06]
+                : [0.94 + s * 0.05, 0.44 + s * 0.26, 0.72 + s * 0.16]
+            });
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildLavender(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(202);
+      const b = createCollector();
+      const spikes = [-0.38, -0.19, 0.0, 0.19, 0.38];
+
+      spikes.forEach((sx, idx) => {
+        const topY = 1.38 - Math.abs(sx) * 0.38;
+        const topX = sx * 1.05;
+        addStem(
+          b, rand,
+          offsetX + topX * scale, offsetY + topY * scale, offsetZ,
+          offsetX + sx * 0.12 * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.018 * scale
+        );
+
+        const tiers = 14;
+        for (let t = 0; t < tiers; t++) {
+          const frac = t / tiers;
+          const yPos = offsetY + THREE.MathUtils.lerp(0.18, topY - 0.04, frac) * scale;
+          const xPos = offsetX + THREE.MathUtils.lerp(sx * 0.85, topX, frac) * scale;
+          const around = 6;
+          for (let a = 0; a < around; a++) {
+            const ang = (a / around) * Math.PI * 2 + t * 0.75;
+            const rad = 0.08 * (1 - frac * 0.35) * scale;
+            const fx = xPos + Math.cos(ang) * rad;
+            const fz = offsetZ + Math.sin(ang) * rad;
+
+            for (let p = 0; p < 4; p++) {
+              addVelvetPetal(b, rand, {
+                originX: fx, originY: yPos, originZ: fz,
+                ox: fx, oy: yPos - 0.18 * scale, oz: fz,
+                azimuth: ang + (p / 4) * Math.PI * 2,
+                tiltFromUp: 1.02,
+                length: 0.09 * scale,
+                maxWidth: 0.07 * scale,
+                archOut: 0.025 * scale,
+                cupDepth: 0.015 * scale,
+                stepsS: 5, stepsW: 3,
+                hairFringe: 0.65,
+                baseDelay: 0.18 + frac * 0.3 + idx * 0.03,
+                colorFn: (s, _e, rng) => [
+                  0.52 + s * 0.22 + (rng() - 0.5) * 0.08,
+                  0.32 + s * 0.2 + (rng() - 0.5) * 0.06,
+                  0.88 + s * 0.1
+                ]
+              });
+            }
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildSunflower(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(303);
+      const b = createCollector();
+      const heads = [
+        { cx: -0.3, cy: 0.34, cz: -0.06, r: 0.44 },
+        { cx: 0.32, cy: 0.22, cz: 0.06, r: 0.4 },
+        { cx: 0.04, cy: 0.76, cz: 0.1, r: 0.52 }
+      ];
+
+      heads.forEach((h, hIdx) => {
+        const hx = offsetX + h.cx * scale;
+        const hy = offsetY + h.cy * scale;
+        const hz = offsetZ + h.cz * scale;
+
+        addStem(
+          b, rand,
+          hx, hy, hz,
+          offsetX + h.cx * 0.08 * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.022 * scale
+        );
+
+        // Two dense rings of pointed sunflower ray petals
+        const layers = 2;
+        for (let l = 0; l < layers; l++) {
+          const count = l === 0 ? 32 : 24;
+          const len = h.r * (l === 0 ? 0.96 : 0.76) * scale;
+          for (let p = 0; p < count; p++) {
+            const ang = (p / count) * Math.PI * 2 + l * 0.12;
+            addVelvetPetal(b, rand, {
+              originX: hx + Math.cos(ang) * h.r * 0.24 * scale,
+              originY: hy + 0.03 * scale,
+              originZ: hz + Math.sin(ang) * h.r * 0.24 * scale,
+              ox: hx, oy: hy - 0.12 * scale, oz: hz,
+              azimuth: ang,
+              tiltFromUp: 1.02 + l * 0.22,
+              length: len,
+              maxWidth: h.r * 0.17 * scale,
+              archOut: 0.11 * scale,
+              cupDepth: 0.025 * scale,
+              stepsS: 14, stepsW: 6,
+              hairFringe: 0.45,
+              baseDelay: 0.2 + hIdx * 0.07 + l * 0.06,
+              colorFn: (s, edge) => [
+                0.99,
+                0.54 + s * 0.34 + edge * 0.04,
+                0.03 + s * 0.04
+              ]
+            });
+          }
+        }
+
+        // Dense domed dark-brown & amber seed center
+        const discRad = h.r * 0.35 * scale;
+        const seedCount = 240;
+        for (let i = 0; i < seedCount; i++) {
+          const rNorm = Math.sqrt((i + 0.5) / seedCount);
+          const theta = i * 2.39996;
+          const rad = rNorm * discRad;
+          const domeY = (1 - rNorm * rNorm) * 0.14 * scale + (rand() - 0.5) * 0.02 * scale;
+          const sx = hx + Math.cos(theta) * rad;
+          const sy = hy + 0.04 * scale + domeY;
+          const sz = hz + Math.sin(theta) * rad;
+
+          const isRim = rNorm > 0.78;
+          pushDot(
+            b, sx, sy, sz, hx, hy, hz,
+            isRim ? 0.65 + rand() * 0.25 : 0.22 + rand() * 0.16,
+            isRim ? 0.32 + rand() * 0.18 : 0.1 + rand() * 0.08,
+            isRim ? 0.04 : 0.02,
+            0.22 + hIdx * 0.07 + rNorm * 0.15
+          );
+        }
+      });
+
+      return b;
+    }
+
+    function buildSpiderLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(404);
+      const b = createCollector();
+      const centers = [
+        { x: -0.35, y: 0.45, z: 0.0 },
+        { x: 0.36, y: 0.52, z: 0.05 },
+        { x: 0.0, y: 0.92, z: 0.08 }
+      ];
+
+      centers.forEach((c, idx) => {
+        const cx = offsetX + c.x * scale;
+        const cy = offsetY + c.y * scale;
+        const cz = offsetZ + c.z * scale;
+
+        addStem(
+          b, rand,
+          cx, cy, cz,
+          offsetX + c.x * 0.1 * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.02 * scale
+        );
+
+        for (let p = 0; p < 6; p++) {
+          const ang = (p / 6) * Math.PI * 2 + idx * 0.35;
+          addVelvetPetal(b, rand, {
+            originX: cx, originY: cy, originZ: cz,
+            ox: cx, oy: cy, oz: cz,
+            azimuth: ang,
+            tiltFromUp: 1.08,
+            length: 0.62 * scale,
+            maxWidth: 0.075 * scale,
+            archOut: 0.18 * scale,
+            cupDepth: 0.015 * scale,
+            stepsS: 16, stepsW: 5,
+            hairFringe: 0.55,
+            baseDelay: 0.18 + idx * 0.06,
+            colorFn: (s) => [0.95, 0.05 + s * 0.08, 0.12 + s * 0.08]
+          });
+        }
+
+        // Long sweeping spider lily stamens with bright tips
+        for (let st = 0; st < 12; st++) {
+          const ang = (st / 12) * Math.PI * 2 + 0.2;
+          const len = (0.76 + rand() * 0.36) * scale;
+          const elev = 0.35 + rand() * 0.65;
+          for (let k = 0; k <= 18; k++) {
+            const u = k / 18;
+            const rDist = u * len * Math.cos(elev * 0.5);
+            const yArc = u * len * Math.sin(elev * 0.6) - u * u * 0.22 * scale;
+            const isTip = u > 0.88;
+            pushDot(
+              b,
+              cx + Math.cos(ang) * rDist,
+              cy + yArc,
+              cz + Math.sin(ang) * rDist,
+              cx, cy, cz,
+              isTip ? 1.0 : 0.9,
+              isTip ? 0.36 : 0.06,
+              isTip ? 0.2 : 0.12,
+              0.25 + idx * 0.06 + u * 0.32
+            );
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function buildRoses(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(505);
+      const b = createCollector();
+      const roses = [
+        { cx: -0.32, cy: 0.42, cz: 0.12, rad: 0.44, tone: 'crimson' },
+        { cx: 0.3, cy: 0.32, cz: 0.15, rad: 0.4, tone: 'pink' },
+        { cx: 0.04, cy: 0.82, cz: -0.02, rad: 0.48, tone: 'crimson' }
+      ];
+
+      roses.forEach((rs, rIdx) => {
+        const rx = offsetX + rs.cx * scale;
+        const ry = offsetY + rs.cy * scale;
+        const rz = offsetZ + rs.cz * scale;
+
+        addStem(
+          b, rand,
+          rx, ry, rz,
+          offsetX + rs.cx * 0.08 * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.022 * scale
+        );
+
+        const shells = 6;
+        for (let sh = 0; sh < shells; sh++) {
+          const sFrac = (sh + 1) / shells;
+          const count = 6 + sh * 2;
+          const rShell = rs.rad * sFrac * scale;
+
+          for (let p = 0; p < count; p++) {
+            const ang = (p / count) * Math.PI * 2 + sh * 0.72;
+            addVelvetPetal(b, rand, {
+              originX: rx + Math.cos(ang) * rShell * 0.2,
+              originY: ry + (1 - sFrac) * 0.16 * scale,
+              originZ: rz + Math.sin(ang) * rShell * 0.2,
+              ox: rx, oy: ry - 0.14 * scale, oz: rz,
+              azimuth: ang,
+              tiltFromUp: 0.3 + sFrac * 0.68,
+              length: rShell * 0.72,
+              maxWidth: rShell * 0.64,
+              archOut: 0.08 * scale * sFrac,
+              cupDepth: 0.045 * scale,
+              stepsS: 11, stepsW: 6,
+              hairFringe: 0.6,
+              baseDelay: 0.18 + rIdx * 0.06 + sFrac * 0.3,
+              colorFn: (s, edge) => {
+                if (rs.tone === 'pink') {
+                  return [
+                    0.95 + edge * 0.04,
+                    0.34 + s * 0.26 + edge * 0.16,
+                    0.56 + s * 0.2 + edge * 0.14
+                  ];
+                }
+                return [
+                  0.8 + s * 0.18 + edge * 0.02,
+                  0.03 + (1 - sFrac) * 0.04,
+                  0.09 + s * 0.1
+                ];
+              }
+            });
+          }
+        }
+
+        // Golden-amber center accent inside the rose
+        for (let c = 0; c < 14; c++) {
+          const cAng = (c / 14) * Math.PI * 2;
+          pushDot(
+            b,
+            rx + Math.cos(cAng) * 0.04 * scale,
+            ry + 0.14 * scale,
+            rz + Math.sin(cAng) * 0.04 * scale,
+            rx, ry, rz,
+            0.98, 0.72, 0.16,
+            0.3 + rIdx * 0.06
+          );
+        }
+      });
+
+      return b;
+    }
+
+    function buildRedLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
+      const rand = mulberry32(606);
+      const b = createCollector();
+      const blooms = [
+        { cx: -0.4, cy: 0.18, cz: 0.05, sc: 0.72 },
+        { cx: 0.22, cy: 0.8, cz: 0.08, sc: 0.96 }
+      ];
+
+      blooms.forEach((bl, bIdx) => {
+        const bx = offsetX + bl.cx * scale;
+        const by = offsetY + bl.cy * scale;
+        const bz = offsetZ + bl.cz * scale;
+
+        addStem(
+          b, rand,
+          bx, by, bz,
+          offsetX + bl.cx * 0.08 * scale, offsetY - 1.55 * scale, offsetZ,
+          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
+          0.021 * scale
+        );
+
+        for (let p = 0; p < 6; p++) {
+          const ang = (p / 6) * Math.PI * 2 + bIdx * 0.45;
+          addVelvetPetal(b, rand, {
+            originX: bx, originY: by, originZ: bz,
+            ox: bx, oy: by - 0.14 * scale, oz: bz,
+            azimuth: ang,
+            tiltFromUp: 0.92,
+            length: 0.7 * bl.sc * scale,
+            maxWidth: 0.28 * bl.sc * scale,
+            archOut: 0.2 * bl.sc * scale,
+            cupDepth: 0.035 * bl.sc * scale,
+            stepsS: 18, stepsW: 10,
+            hairFringe: 0.88,
+            speckleChance: 0.14,
+            baseDelay: 0.18 + bIdx * 0.08,
+            colorFn: (s, edge) => [
+              0.92 + edge * 0.06,
+              0.07 + edge * 0.28,
+              0.22 + edge * 0.24
+            ]
+          });
+        }
+
+        // Lily stamens with golden-orange anthers
+        for (let st = 0; st < 6; st++) {
+          const ang = (st / 6) * Math.PI * 2 + 0.26;
+          const len = 0.48 * bl.sc * scale;
+          for (let k = 0; k <= 14; k++) {
+            const u = k / 14;
+            const tip = u > 0.85;
+            pushDot(
+              b,
+              bx + Math.cos(ang) * u * len * 0.72,
+              by + u * len * 0.65,
+              bz + Math.sin(ang) * u * len * 0.72,
+              bx, by, bz,
+              tip ? 1.0 : 0.88,
+              tip ? 0.52 : 0.78,
+              tip ? 0.05 : 0.22,
+              0.26 + bIdx * 0.08 + u * 0.25
+            );
+          }
+        }
+      });
+
+      return b;
+    }
+
+    function mergeCollectors(list) {
+      const out = createCollector();
+      list.forEach((item) => {
+        const vOffset = out.meshPositions.length / 3;
+        out.meshPositions.push(...item.meshPositions);
+        out.meshOrigins.push(...item.meshOrigins);
+        out.meshColors.push(...item.meshColors);
+        out.meshDelays.push(...item.meshDelays);
+        item.meshIndices.forEach((idx) => out.meshIndices.push(idx + vOffset));
+
+        out.ptsPositions.push(...item.ptsPositions);
+        out.ptsOrigins.push(...item.ptsOrigins);
+        out.ptsColors.push(...item.ptsColors);
+        out.ptsDelays.push(...item.ptsDelays);
+      });
+      return out;
+    }
+
+    function buildMixedBouquet() {
+      const tie = { x: 0.0, y: -0.5, z: 0.06 };
+      return mergeCollectors([
+        buildSpiderLily(-0.26, 0.72, -0.08, 0.74, tie),
+        buildSunflower(0.06, 0.68, -0.05, 0.72, tie),
+        buildHydrangea(0.42, 0.44, 0.12, 0.72, tie),
+        buildRoses(-0.34, 0.14, 0.2, 0.74, tie),
+        buildRedLily(0.1, 0.24, 0.24, 0.65, tie)
+      ]);
+    }
 
     function createStageVisual(data) {
       const group = new THREE.Group();
 
-      const vCount = data.meshPositions.length / 3;
-      const geo = new THREE.BufferGeometry();
-      const curPos = new Float32Array(vCount * 3);
-      const basePos = new Float32Array(data.meshPositions);
-      const originPos = new Float32Array(data.meshOrigins);
-      const colors = new Float32Array(data.meshColors);
-      const delays = new Float32Array(data.meshDelays);
+      let mesh = null;
+      if (data.meshPositions.length > 0) {
+        const vCount = data.meshPositions.length / 3;
+        const geo = new THREE.BufferGeometry();
+        const curPos = new Float32Array(vCount * 3);
+        const basePos = new Float32Array(data.meshPositions);
+        const originPos = new Float32Array(data.meshOrigins);
+        const colors = new Float32Array(data.meshColors);
+        const delays = new Float32Array(data.meshDelays);
 
-      curPos.set(originPos);
-      geo.setAttribute('position', new THREE.BufferAttribute(curPos, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      geo.setIndex(data.meshIndices);
-      geo.computeVertexNormals();
+        curPos.set(originPos);
+        geo.setAttribute('position', new THREE.BufferAttribute(curPos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.setIndex(data.meshIndices);
+        geo.computeVertexNormals();
 
-      const mat = new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.72,
-        metalness: 0.04,
-        side: THREE.DoubleSide
-      });
+        const mat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.75,
+          metalness: 0.02,
+          side: THREE.DoubleSide
+        });
 
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData = { curPos, basePos, originPos, delays, vCount, geo };
-      group.add(mesh);
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.userData = { curPos, basePos, originPos, delays, vCount, geo };
+        group.add(mesh);
+      }
 
       let pointsObj = null;
       if (data.ptsPositions.length > 0) {
@@ -530,11 +1195,11 @@
         pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
 
         const pMat = new THREE.PointsMaterial({
-          size: isMobile ? 0.045 : 0.036,
-          map: softDotTex,
+          size: isMobile ? 0.044 : 0.036,
+          map: velvetDotTex,
           vertexColors: true,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.94,
           depthWrite: false,
           blending: THREE.NormalBlending
         });
@@ -567,8 +1232,8 @@
         const oz = originPos[i * 3 + 2];
 
         const heightFactor = Math.max(0, (by + 1.4) / 3.0);
-        const swayX = Math.sin(time * 1.35 + by * 2.0 + bx * 1.4) * 0.018 * e * heightFactor;
-        const swayZ = Math.cos(time * 1.1 + by * 1.7 + bz * 1.6) * 0.014 * e * heightFactor;
+        const swayX = Math.sin(time * 1.35 + by * 2.0 + bx * 1.4) * 0.016 * e * heightFactor;
+        const swayZ = Math.cos(time * 1.1 + by * 1.7 + bz * 1.6) * 0.012 * e * heightFactor;
 
         curPos[i * 3] = ox + (bx - ox) * e + swayX;
         curPos[i * 3 + 1] = oy + (by - oy) * e;
@@ -584,614 +1249,6 @@
     function updateStageGrowth(group, progress, time) {
       animateGeometrySet(group.userData.mesh, progress, time);
       animateGeometrySet(group.userData.pointsObj, progress, time);
-    }
-
-    function createBuilderCollector() {
-      return {
-        meshPositions: [],
-        meshOrigins: [],
-        meshColors: [],
-        meshDelays: [],
-        meshIndices: [],
-        ptsPositions: [],
-        ptsOrigins: [],
-        ptsColors: [],
-        ptsDelays: []
-      };
-    }
-
-    function addPoint(b, x, y, z, ox, oy, oz, r, g, bCol, delay) {
-      b.ptsPositions.push(x, y, z);
-      b.ptsOrigins.push(ox, oy, oz);
-      b.ptsColors.push(r, g, bCol);
-      b.ptsDelays.push(delay);
-    }
-
-    function addCurvedBlade(b, rand, opts) {
-      const {
-        originX, originY, originZ,
-        ox, oy, oz,
-        yaw, pitch, roll,
-        length, maxWidth, curlY, cupZ,
-        segU = 14, segV = 7,
-        baseDelay = 0.2,
-        colorFn,
-        fuzzCount = 0,
-        speckleChance = 0
-      } = opts;
-
-      const rotEuler = new THREE.Euler(pitch, yaw, roll, 'YXZ');
-      const vStart = b.meshPositions.length / 3;
-
-      for (let iu = 0; iu <= segU; iu++) {
-        const u = iu / segU;
-        const widthProfile = Math.sin(u * Math.PI) * (1 - 0.18 * Math.pow(u, 2.2));
-        const halfW = maxWidth * 0.5 * widthProfile;
-
-        for (let iv = 0; iv <= segV; iv++) {
-          const vNorm = (iv / segV) * 2 - 1;
-          const localX = vNorm * halfW;
-          const localY = u * length;
-          const localZ =
-            Math.pow(u, 1.9) * curlY +
-            (1 - vNorm * vNorm) * cupZ * Math.sin(u * Math.PI * 0.85);
-
-          const vec = new THREE.Vector3(localX, localY, localZ).applyEuler(rotEuler);
-          const wx = originX + vec.x;
-          const wy = originY + vec.y;
-          const wz = originZ + vec.z;
-
-          const col = colorFn(u, Math.abs(vNorm), rand);
-          b.meshPositions.push(wx, wy, wz);
-          b.meshOrigins.push(ox, oy, oz);
-          b.meshColors.push(col[0], col[1], col[2]);
-          b.meshDelays.push(baseDelay + u * 0.28);
-
-          const isEdge = Math.abs(vNorm) > 0.82 && u > 0.15;
-          if ((isEdge && fuzzCount > 0 && rand() < fuzzCount) || (speckleChance > 0 && u < 0.65 && Math.abs(vNorm) < 0.45 && rand() < speckleChance)) {
-            const fuzzSpread = isEdge ? 0.045 : 0.008;
-            const fx = wx + (rand() - 0.5) * fuzzSpread;
-            const fy = wy + (rand() - 0.5) * fuzzSpread;
-            const fz = wz + (rand() - 0.5) * fuzzSpread;
-
-            if (isEdge) {
-              addPoint(
-                b, fx, fy, fz, ox, oy, oz,
-                Math.min(0.95, col[0] * 0.65 + 0.35),
-                Math.min(0.92, col[1] * 0.65 + 0.35),
-                Math.min(0.94, col[2] * 0.65 + 0.35),
-                baseDelay + u * 0.28 + 0.04
-              );
-            } else {
-              addPoint(b, fx, fy, fz, ox, oy, oz, 0.16, 0.02, 0.05, baseDelay + u * 0.28);
-            }
-          }
-        }
-      }
-
-      const cols = segV + 1;
-      for (let iu = 0; iu < segU; iu++) {
-        for (let iv = 0; iv < segV; iv++) {
-          const a = vStart + iu * cols + iv;
-          const bIdx = vStart + (iu + 1) * cols + iv;
-          const cIdx = vStart + (iu + 1) * cols + (iv + 1);
-          const dIdx = vStart + iu * cols + (iv + 1);
-          b.meshIndices.push(a, bIdx, dIdx, bIdx, cIdx, dIdx);
-        }
-      }
-    }
-
-    function addStemTube(b, rand, topX, topY, topZ, botX, botY, botZ, tieX = null, tieY = null, tieZ = null, radius = 0.028, segs = 22) {
-      const radialSegs = 8;
-      const vStart = b.meshPositions.length / 3;
-      const pts = [];
-
-      for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        let px, py, pz;
-        if (tieX !== null && t > 0.35) {
-          const u2 = (t - 0.35) / 0.65;
-          px = THREE.MathUtils.lerp(tieX, topX, u2) + Math.sin(u2 * Math.PI) * (topX - tieX) * 0.12;
-          py = THREE.MathUtils.lerp(tieY, topY, u2);
-          pz = THREE.MathUtils.lerp(tieZ, topZ, u2);
-        } else if (tieX !== null) {
-          const u1 = t / 0.35;
-          px = THREE.MathUtils.lerp(botX, tieX, u1);
-          py = THREE.MathUtils.lerp(botY, tieY, u1);
-          pz = THREE.MathUtils.lerp(botZ, tieZ, u1);
-        } else {
-          px = THREE.MathUtils.lerp(botX, topX, t) + Math.sin(t * Math.PI) * (topX - botX) * 0.15;
-          py = THREE.MathUtils.lerp(botY, topY, t);
-          pz = THREE.MathUtils.lerp(botZ, topZ, t) + Math.cos(t * Math.PI) * 0.06;
-        }
-        pts.push(new THREE.Vector3(px, py, pz));
-      }
-
-      for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        const p = pts[i];
-        const tangent = new THREE.Vector3()
-          .subVectors(pts[Math.min(segs, i + 1)], pts[Math.max(0, i - 1)])
-          .normalize();
-        const upRef = Math.abs(tangent.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-        const side1 = new THREE.Vector3().crossVectors(tangent, upRef).normalize();
-        const side2 = new THREE.Vector3().crossVectors(tangent, side1).normalize();
-
-        const rCur = radius * (1.12 - t * 0.25);
-        for (let j = 0; j <= radialSegs; j++) {
-          const ang = (j / radialSegs) * Math.PI * 2;
-          const vx = p.x + (side1.x * Math.cos(ang) + side2.x * Math.sin(ang)) * rCur;
-          const vy = p.y + (side1.y * Math.cos(ang) + side2.y * Math.sin(ang)) * rCur;
-          const vz = p.z + (side1.z * Math.cos(ang) + side2.z * Math.sin(ang)) * rCur;
-
-          const shade = 0.85 + 0.15 * Math.cos(ang);
-          b.meshPositions.push(vx, vy, vz);
-          b.meshOrigins.push(botX, botY, botZ);
-          b.meshColors.push(0.14 * shade, (0.46 + (rand() - 0.5) * 0.08) * shade, 0.13 * shade);
-          b.meshDelays.push(t * 0.24);
-        }
-      }
-
-      const ringStride = radialSegs + 1;
-      for (let i = 0; i < segs; i++) {
-        for (let j = 0; j < radialSegs; j++) {
-          const a = vStart + i * ringStride + j;
-          const bIdx = vStart + (i + 1) * ringStride + j;
-          const cIdx = vStart + (i + 1) * ringStride + (j + 1);
-          const dIdx = vStart + i * ringStride + (j + 1);
-          b.meshIndices.push(a, bIdx, dIdx, bIdx, cIdx, dIdx);
-        }
-      }
-
-      for (let l = 0; l < 2; l++) {
-        const lt = 0.32 + l * 0.22;
-        const lPt = pts[Math.min(segs, Math.floor(lt * segs))];
-        addCurvedBlade(b, rand, {
-          originX: lPt.x,
-          originY: lPt.y,
-          originZ: lPt.z,
-          ox: lPt.x,
-          oy: lPt.y - 0.2,
-          oz: lPt.z,
-          yaw: l === 0 ? Math.PI * 0.42 : -Math.PI * 0.42,
-          pitch: 0.35,
-          roll: l === 0 ? 0.2 : -0.2,
-          length: 0.52,
-          maxWidth: 0.16,
-          curlY: -0.14,
-          cupZ: 0.03,
-          segU: 8,
-          segV: 4,
-          baseDelay: 0.16 + l * 0.08,
-          colorFn: (u, _e, rng) => [
-            0.13,
-            0.45 + u * 0.12 + (rng() - 0.5) * 0.06,
-            0.12
-          ]
-        });
-      }
-    }
-
-    function buildHydrangea(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(101);
-      const b = createBuilderCollector();
-      const stems = [
-        { tx: -0.22, ty: 0.55, tz: 0.05, bx: -0.05 },
-        { tx: 0.24, ty: 0.48, tz: -0.05, bx: 0.05 },
-        { tx: 0.02, ty: 0.82, tz: 0.08, bx: 0.0 }
-      ];
-      stems.forEach((s) => {
-        addStemTube(
-          b, rand,
-          offsetX + s.tx * scale, offsetY + s.ty * scale, offsetZ + s.tz * scale,
-          offsetX + s.bx * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.026 * scale
-        );
-      });
-
-      const clusters = [
-        { cx: -0.34, cy: 0.62, cz: 0.12, rad: 0.52, mode: 'blue' },
-        { cx: 0.36, cy: 0.52, cz: 0.16, rad: 0.5, mode: 'pink' },
-        { cx: 0.04, cy: 0.96, cz: -0.02, rad: 0.54, mode: 'mixed' }
-      ];
-
-      clusters.forEach((cl, cIdx) => {
-        const count = 48;
-        for (let i = 0; i < count; i++) {
-          const phi = Math.acos(1 - (2 * (i + 0.5)) / count) * 0.72;
-          const theta = i * 2.39996 + cIdx;
-          const r = cl.rad * (0.55 + 0.45 * rand());
-          const fx = offsetX + (cl.cx + Math.sin(phi) * Math.cos(theta) * r) * scale;
-          const fy = offsetY + (cl.cy + Math.cos(phi) * r * 0.92) * scale;
-          const fz = offsetZ + (cl.cz + Math.sin(phi) * Math.sin(theta) * r) * scale;
-
-          const isBlue = cl.mode === 'blue' || (cl.mode === 'mixed' && i % 2 === 0);
-          for (let p = 0; p < 4; p++) {
-            addCurvedBlade(b, rand, {
-              originX: fx, originY: fy, originZ: fz,
-              ox: fx, oy: fy - 0.25 * scale, oz: fz,
-              yaw: theta + (p / 4) * Math.PI * 2,
-              pitch: 0.65 + (rand() - 0.5) * 0.35,
-              roll: 0,
-              length: 0.11 * scale,
-              maxWidth: 0.095 * scale,
-              curlY: -0.03 * scale,
-              cupZ: 0.02 * scale,
-              segU: 5, segV: 3,
-              baseDelay: 0.2 + cIdx * 0.06 + (i / count) * 0.2,
-              colorFn: (u) => isBlue
-                ? [0.22 + u * 0.28, 0.56 + u * 0.22, 0.88 + u * 0.08]
-                : [0.9 + u * 0.07, 0.42 + u * 0.26, 0.68 + u * 0.16]
-            });
-          }
-        }
-      });
-
-      return b;
-    }
-
-    function buildLavender(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(202);
-      const b = createBuilderCollector();
-      const spikes = [-0.42, -0.21, 0.0, 0.21, 0.42];
-
-      spikes.forEach((sx, idx) => {
-        const topY = 1.42 - Math.abs(sx) * 0.42;
-        const topX = sx * 1.15;
-        addStemTube(
-          b, rand,
-          offsetX + topX * scale, offsetY + topY * scale, offsetZ,
-          offsetX + sx * 0.22 * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.02 * scale
-        );
-
-        const tiers = 12;
-        for (let t = 0; t < tiers; t++) {
-          const frac = t / tiers;
-          const yPos = offsetY + THREE.MathUtils.lerp(0.18, topY - 0.05, frac) * scale;
-          const xPos = offsetX + THREE.MathUtils.lerp(sx * 0.85, topX, frac) * scale;
-          const around = 5;
-          for (let a = 0; a < around; a++) {
-            const ang = (a / around) * Math.PI * 2 + t * 0.75;
-            const rad = 0.085 * (1 - frac * 0.35) * scale;
-            const fx = xPos + Math.cos(ang) * rad;
-            const fz = offsetZ + Math.sin(ang) * rad;
-
-            for (let p = 0; p < 4; p++) {
-              addCurvedBlade(b, rand, {
-                originX: fx, originY: yPos, originZ: fz,
-                ox: fx, oy: yPos - 0.2 * scale, oz: fz,
-                yaw: ang + (p / 4) * Math.PI * 2,
-                pitch: 0.72,
-                roll: 0,
-                length: 0.095 * scale,
-                maxWidth: 0.075 * scale,
-                curlY: -0.025 * scale,
-                cupZ: 0.015 * scale,
-                segU: 4, segV: 3,
-                baseDelay: 0.18 + frac * 0.3 + idx * 0.03,
-                colorFn: (u, _e, rng) => [
-                  0.46 + u * 0.2 + (rng() - 0.5) * 0.08,
-                  0.28 + u * 0.18 + (rng() - 0.5) * 0.06,
-                  0.82 + u * 0.12
-                ],
-                fuzzCount: 0.35
-              });
-            }
-          }
-        }
-      });
-
-      return b;
-    }
-
-    function buildSunflower(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(303);
-      const b = createBuilderCollector();
-      const heads = [
-        { cx: -0.32, cy: 0.35, cz: -0.08, r: 0.5 },
-        { cx: 0.34, cy: 0.22, cz: 0.06, r: 0.46 },
-        { cx: 0.04, cy: 0.78, cz: 0.1, r: 0.6 }
-      ];
-
-      heads.forEach((h, hIdx) => {
-        const hx = offsetX + h.cx * scale;
-        const hy = offsetY + h.cy * scale;
-        const hz = offsetZ + h.cz * scale;
-
-        addStemTube(
-          b, rand,
-          hx, hy, hz,
-          offsetX + h.cx * 0.15 * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.028 * scale
-        );
-
-        const layers = 2;
-        for (let l = 0; l < layers; l++) {
-          const count = l === 0 ? 28 : 22;
-          const len = h.r * (l === 0 ? 1.02 : 0.84) * scale;
-          for (let p = 0; p < count; p++) {
-            const ang = (p / count) * Math.PI * 2 + l * 0.14;
-            addCurvedBlade(b, rand, {
-              originX: hx + Math.cos(ang) * h.r * 0.32 * scale,
-              originY: hy + 0.02 * scale,
-              originZ: hz + Math.sin(ang) * h.r * 0.32 * scale,
-              ox: hx, oy: hy - 0.15 * scale, oz: hz,
-              yaw: -ang + Math.PI * 0.5,
-              pitch: Math.PI * 0.5 - (0.14 + l * 0.12),
-              roll: 0,
-              length: len,
-              maxWidth: h.r * 0.22 * scale,
-              curlY: 0.06 * scale,
-              cupZ: 0.025 * scale,
-              segU: 10, segV: 5,
-              baseDelay: 0.2 + hIdx * 0.07 + l * 0.06,
-              colorFn: (u) => [
-                0.96 + (1 - u) * 0.03,
-                0.56 + u * 0.28,
-                0.04 + u * 0.03
-              ]
-            });
-          }
-        }
-
-        const discRad = h.r * 0.42 * scale;
-        const dSegs = 12;
-        const vCenter = b.meshPositions.length / 3;
-        b.meshPositions.push(hx, hy + 0.08 * scale, hz);
-        b.meshOrigins.push(hx, hy, hz);
-        b.meshColors.push(0.18, 0.09, 0.02);
-        b.meshDelays.push(0.22 + hIdx * 0.07);
-
-        for (let s = 0; s <= dSegs; s++) {
-          const ang = (s / dSegs) * Math.PI * 2;
-          b.meshPositions.push(hx + Math.cos(ang) * discRad, hy + 0.03 * scale, hz + Math.sin(ang) * discRad);
-          b.meshOrigins.push(hx, hy, hz);
-          b.meshColors.push(0.32, 0.16, 0.03);
-          b.meshDelays.push(0.24 + hIdx * 0.07);
-        }
-        for (let s = 0; s < dSegs; s++) {
-          b.meshIndices.push(vCenter, vCenter + 1 + s, vCenter + 2 + s);
-        }
-      });
-
-      return b;
-    }
-
-    function buildSpiderLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(404);
-      const b = createBuilderCollector();
-      const centers = [
-        { x: -0.35, y: 0.45, z: 0.0 },
-        { x: 0.36, y: 0.52, z: 0.05 },
-        { x: 0.0, y: 0.92, z: 0.08 }
-      ];
-
-      centers.forEach((c, idx) => {
-        const cx = offsetX + c.x * scale;
-        const cy = offsetY + c.y * scale;
-        const cz = offsetZ + c.z * scale;
-
-        addStemTube(
-          b, rand,
-          cx, cy, cz,
-          offsetX + c.x * 0.2 * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.022 * scale
-        );
-
-        for (let p = 0; p < 6; p++) {
-          const ang = (p / 6) * Math.PI * 2 + idx * 0.35;
-          addCurvedBlade(b, rand, {
-            originX: cx, originY: cy, originZ: cz,
-            ox: cx, oy: cy, oz: cz,
-            yaw: -ang + Math.PI * 0.5,
-            pitch: Math.PI * 0.42,
-            roll: 0,
-            length: 0.68 * scale,
-            maxWidth: 0.085 * scale,
-            curlY: -0.22 * scale,
-            cupZ: 0.015 * scale,
-            segU: 12, segV: 4,
-            baseDelay: 0.18 + idx * 0.06,
-            colorFn: (u) => [0.92, 0.06 + u * 0.08, 0.12 + u * 0.08],
-            fuzzCount: 0.35
-          });
-        }
-
-        for (let st = 0; st < 10; st++) {
-          const ang = (st / 10) * Math.PI * 2 + 0.2;
-          const len = (0.72 + rand() * 0.35) * scale;
-          const elev = 0.35 + rand() * 0.65;
-          for (let k = 0; k <= 12; k++) {
-            const u = k / 12;
-            const rDist = u * len * Math.cos(elev * 0.5);
-            const yArc = u * len * Math.sin(elev * 0.6) - u * u * 0.22 * scale;
-            const isTip = u > 0.88;
-            addPoint(
-              b,
-              cx + Math.cos(ang) * rDist,
-              cy + yArc,
-              cz + Math.sin(ang) * rDist,
-              cx, cy, cz,
-              isTip ? 1.0 : 0.88,
-              isTip ? 0.38 : 0.06,
-              isTip ? 0.22 : 0.12,
-              0.25 + idx * 0.06 + u * 0.32
-            );
-          }
-        }
-      });
-
-      return b;
-    }
-
-    function buildRoses(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(505);
-      const b = createBuilderCollector();
-      const roses = [
-        { cx: -0.34, cy: 0.42, cz: 0.12, rad: 0.5, tone: 'crimson' },
-        { cx: 0.32, cy: 0.34, cz: 0.15, rad: 0.46, tone: 'pink' },
-        { cx: 0.04, cy: 0.84, cz: -0.02, rad: 0.54, tone: 'crimson' }
-      ];
-
-      roses.forEach((rs, rIdx) => {
-        const rx = offsetX + rs.cx * scale;
-        const ry = offsetY + rs.cy * scale;
-        const rz = offsetZ + rs.cz * scale;
-
-        addStemTube(
-          b, rand,
-          rx, ry, rz,
-          offsetX + rs.cx * 0.15 * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.026 * scale
-        );
-
-        const shells = 6;
-        for (let sh = 0; sh < shells; sh++) {
-          const sFrac = (sh + 1) / shells;
-          const count = 5 + sh * 2;
-          const rShell = rs.rad * sFrac * scale;
-
-          for (let p = 0; p < count; p++) {
-            const ang = (p / count) * Math.PI * 2 + sh * 0.7;
-            addCurvedBlade(b, rand, {
-              originX: rx + Math.cos(ang) * rShell * 0.25,
-              originY: ry + (1 - sFrac) * 0.14 * scale,
-              originZ: rz + Math.sin(ang) * rShell * 0.25,
-              ox: rx, oy: ry - 0.15 * scale, oz: rz,
-              yaw: -ang + Math.PI * 0.5,
-              pitch: 0.35 + sFrac * 0.65,
-              roll: 0,
-              length: rShell * 0.78,
-              maxWidth: rShell * 0.82,
-              curlY: 0.06 * scale,
-              cupZ: 0.05 * scale,
-              segU: 8, segV: 5,
-              baseDelay: 0.18 + rIdx * 0.06 + sFrac * 0.3,
-              colorFn: (u, edge) => {
-                if (rs.tone === 'pink') {
-                  return [
-                    0.9 + edge * 0.06,
-                    0.36 + u * 0.24 + edge * 0.14,
-                    0.56 + u * 0.18 + edge * 0.12
-                  ];
-                }
-                return [
-                  0.72 + u * 0.2 + edge * 0.05,
-                  0.04 + (1 - sFrac) * 0.05,
-                  0.09 + u * 0.1
-                ];
-              },
-              fuzzCount: 0.45
-            });
-          }
-        }
-      });
-
-      return b;
-    }
-
-    function buildRedLily(offsetX = 0, offsetY = 0, offsetZ = 0, scale = 1, tie = null) {
-      const rand = mulberry32(606);
-      const b = createBuilderCollector();
-      const blooms = [
-        { cx: -0.42, cy: 0.18, cz: 0.05, sc: 0.76 },
-        { cx: 0.22, cy: 0.82, cz: 0.08, sc: 1.04 }
-      ];
-
-      blooms.forEach((bl, bIdx) => {
-        const bx = offsetX + bl.cx * scale;
-        const by = offsetY + bl.cy * scale;
-        const bz = offsetZ + bl.cz * scale;
-
-        addStemTube(
-          b, rand,
-          bx, by, bz,
-          offsetX + bl.cx * 0.12 * scale, offsetY - 1.65 * scale, offsetZ,
-          tie ? tie.x : null, tie ? tie.y : null, tie ? tie.z : null,
-          0.025 * scale
-        );
-
-        for (let p = 0; p < 6; p++) {
-          const ang = (p / 6) * Math.PI * 2 + bIdx * 0.45;
-          addCurvedBlade(b, rand, {
-            originX: bx, originY: by, originZ: bz,
-            ox: bx, oy: by - 0.15 * scale, oz: bz,
-            yaw: -ang + Math.PI * 0.5,
-            pitch: Math.PI * 0.46,
-            roll: 0,
-            length: 0.76 * bl.sc * scale,
-            maxWidth: 0.34 * bl.sc * scale,
-            curlY: -0.14 * bl.sc * scale,
-            cupZ: 0.04 * bl.sc * scale,
-            segU: 14, segV: 8,
-            baseDelay: 0.18 + bIdx * 0.08,
-            colorFn: (u, edge) => [
-              0.88 + edge * 0.07,
-              0.08 + edge * 0.28,
-              0.22 + edge * 0.24
-            ],
-            fuzzCount: 0.75,
-            speckleChance: 0.14
-          });
-        }
-
-        for (let st = 0; st < 6; st++) {
-          const ang = (st / 6) * Math.PI * 2 + 0.26;
-          const len = 0.48 * bl.sc * scale;
-          for (let k = 0; k <= 10; k++) {
-            const u = k / 10;
-            const tip = u > 0.85;
-            addPoint(
-              b,
-              bx + Math.cos(ang) * u * len * 0.72,
-              by + u * len * 0.65,
-              bz + Math.sin(ang) * u * len * 0.72,
-              bx, by, bz,
-              tip ? 1.0 : 0.86,
-              tip ? 0.54 : 0.76,
-              tip ? 0.06 : 0.22,
-              0.26 + bIdx * 0.08 + u * 0.25
-            );
-          }
-        }
-      });
-
-      return b;
-    }
-
-    function mergeBuilders(list) {
-      const out = createBuilderCollector();
-      list.forEach((item) => {
-        const vOffset = out.meshPositions.length / 3;
-        out.meshPositions.push(...item.meshPositions);
-        out.meshOrigins.push(...item.meshOrigins);
-        out.meshColors.push(...item.meshColors);
-        out.meshDelays.push(...item.meshDelays);
-        item.meshIndices.forEach((idx) => out.meshIndices.push(idx + vOffset));
-
-        out.ptsPositions.push(...item.ptsPositions);
-        out.ptsOrigins.push(...item.ptsOrigins);
-        out.ptsColors.push(...item.ptsColors);
-        out.ptsDelays.push(...item.ptsDelays);
-      });
-      return out;
-    }
-
-    function buildMixedBouquet() {
-      const tie = { x: 0.0, y: -0.58, z: 0.06 };
-      return mergeBuilders([
-        buildSpiderLily(-0.26, 0.72, -0.08, 0.74, tie),
-        buildSunflower(0.06, 0.68, -0.05, 0.72, tie),
-        buildHydrangea(0.42, 0.44, 0.12, 0.72, tie),
-        buildRoses(-0.34, 0.14, 0.2, 0.74, tie),
-        buildRedLily(0.1, 0.24, 0.24, 0.65, tie)
-      ]);
     }
 
     const stageBuilders = [
